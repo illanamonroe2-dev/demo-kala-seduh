@@ -3,81 +3,112 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kala Seduh — Menu Harian</title>
+  <title>Kala Seduh — Daftar Sajian</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#" class="brand">Kala Seduh</a>
+      <div class="topbar-actions">
+        <button type="button" id="table-trigger" class="ghost-pill">Pilih Meja</button>
+        <button type="button" id="open-drawer-btn" class="bag-pill">
+          <span>Pesanan</span>
+          <span id="topbar-count" class="bag-count" hidden>0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
   <div class="page">
-    <header class="masthead">
-      <div class="masthead-top">
-        <span class="kicker">KALA SEDUH · MENU HARIAN</span>
-        <div class="meta-bar">
-          <span class="meta-item">
-            <span id="status-dot" class="dot dot-warn"></span>
-            <span id="status-text">Memuat menu...</span>
-          </span>
-          <span class="meta-sep">/</span>
-          <span class="meta-item">
-            <span id="qr-dot" class="dot dot-warn"></span>
-            <span id="qr-text">Memeriksa meja...</span>
-          </span>
-          <span class="meta-sep">/</span>
-          <button type="button" id="refresh-btn" class="text-btn">Muat ulang</button>
-        </div>
+    <section class="hero">
+      <p class="eyebrow">Edisi Harian</p>
+      <h1>Seduhan &amp; Sajian</h1>
+      <p class="hero-sub">Seluruh menu dan ketersediaan diperbarui langsung dari catatan bar. Pilih sajian, lalu kirim pesanan lewat WhatsApp.</p>
+    </section>
+
+    <div class="cat-nav-wrap">
+      <nav id="category-bar" class="cat-nav" aria-label="Kategori menu"></nav>
+    </div>
+
+    <main id="menu-container" class="menu-container" aria-live="polite"></main>
+
+    <footer class="colophon">
+      <div class="sync-info">
+        <span id="status-dot" class="dot dot-warn"></span>
+        <span id="status-text">Memuat daftar menu...</span>
+        <span class="sep">·</span>
+        <button type="button" id="refresh-btn" class="inline-link">Segarkan</button>
       </div>
-      <div class="masthead-main">
-        <h1>Daftar Seduh &amp; Sajian</h1>
-        <p class="tagline">Harga dan ketersediaan diperbarui langsung dari catatan kedai. Pilih sajian, lalu kirim pesanan ke bar via WhatsApp.</p>
-      </div>
-    </header>
-
-    <main class="layout">
-      <section class="menu-section">
-        <nav id="category-bar" class="category-bar" aria-label="Kategori menu"></nav>
-        <div id="menu-list" class="menu-list"></div>
-      </section>
-
-      <aside class="order-slip">
-        <div class="slip-header">
-          <h2>Catatan Pesanan</h2>
-          <button type="button" id="reset-btn" class="text-btn">Reset</button>
-        </div>
-
-        <div class="field-row">
-          <label class="field">
-            <span>Nomor Meja</span>
-            <input type="text" id="table-input" placeholder="Otomatis QR / isi manual">
-          </label>
-          <label class="field">
-            <span>Atas Nama</span>
-            <input type="text" id="customer-name" placeholder="Opsional">
-          </label>
-        </div>
-
-        <div id="cart-list" class="cart-list">
-          <p class="empty-note">Belum ada sajian dipilih.</p>
-        </div>
-
-        <div class="slip-total">
-          <div>
-            <span class="total-label">Total</span>
-            <span id="total-items" class="total-count">0 item</span>
-          </div>
-          <strong id="total-price" class="total-amount">Rp0</strong>
-        </div>
-
-        <button type="button" id="send-wa-btn" class="primary-btn" disabled>Kirim Pesanan ke WhatsApp</button>
-
-        <details id="wa-details" class="wa-details" hidden>
-          <summary>Pratinjau teks WhatsApp</summary>
-          <pre id="wa-preview" class="wa-preview"></pre>
-        </details>
-      </aside>
-    </main>
+      <span class="colophon-mark">Kala Seduh</span>
+    </footer>
   </div>
+
+  <div id="floating-bar" class="floating-bar" aria-hidden="true">
+    <button type="button" id="floating-open-btn" class="floating-pill">
+      <span id="floating-summary" class="floating-summary">0 item · Rp0</span>
+      <span class="floating-cta">Lihat Pesanan →</span>
+    </button>
+  </div>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <aside id="order-drawer" class="drawer" aria-label="Catatan Pesanan" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>Catatan Pesanan</h2>
+      <button type="button" id="close-drawer-btn" class="icon-close" aria-label="Tutup">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="field-grid">
+        <label class="field">
+          <span class="field-label">
+            Nomor Meja
+            <em id="table-qr-badge" class="qr-badge" hidden>QR</em>
+          </span>
+          <input type="text" id="table-input" placeholder="Mis. 04 / Bawa pulang">
+        </label>
+        <label class="field">
+          <span class="field-label">Atas Nama</span>
+          <input type="text" id="customer-name" placeholder="Opsional">
+        </label>
+      </div>
+
+      <label class="field field-full">
+        <span class="field-label">Catatan untuk Bar</span>
+        <input type="text" id="order-note" placeholder="Opsional (mis. less sugar, es terpisah)">
+      </label>
+
+      <div class="drawer-section-head">
+        <span>Daftar Pilihan</span>
+        <button type="button" id="reset-btn" class="inline-link" hidden>Hapus semua</button>
+      </div>
+
+      <div id="cart-list" class="cart-list">
+        <p class="empty-note">Belum ada sajian dipilih.</p>
+      </div>
+    </div>
+
+    <div class="drawer-foot">
+      <div class="total-row">
+        <div>
+          <span class="total-label">Total</span>
+          <span id="total-items" class="total-count">0 item</span>
+        </div>
+        <strong id="total-price" class="total-amount">Rp0</strong>
+      </div>
+
+      <button type="button" id="send-wa-btn" class="wa-btn" disabled>Kirim Pesanan ke WhatsApp</button>
+
+      <details id="wa-details" class="wa-details" hidden>
+        <summary>Pratinjau teks WhatsApp</summary>
+        <pre id="wa-preview" class="wa-preview"></pre>
+      </details>
+    </div>
+  </aside>
 
   <script src="app.js"></script>
 </body>
