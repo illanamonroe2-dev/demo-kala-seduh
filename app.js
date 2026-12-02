@@ -1,6 +1,15 @@
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS322orAYuOOUYjYESfxSw44Q9M_ak8zhY0FlWWzpEV0NY0LOIzI2gsE0P1cMUB0OiB9VUtPykw99aK/pub?gid=0&single=true&output=csv";
 const WHATSAPP_NUMBER = "6281234567890";
 
+const CATEGORY_ORDER = [
+  "Signature",
+  "Kopi",
+  "Non-Kopi",
+  "Mocktail",
+  "Cemilan",
+  "Makanan Berat"
+];
+
 const FALLBACK_MENU = [
   {
     id: "1",
@@ -41,22 +50,33 @@ let cart = {};
 let activeCategory = "Semua";
 let qrDetected = false;
 
+const tableTrigger = document.getElementById("table-trigger");
+const openDrawerBtn = document.getElementById("open-drawer-btn");
+const topbarCount = document.getElementById("topbar-count");
+const categoryBar = document.getElementById("category-bar");
+const menuContainer = document.getElementById("menu-container");
 const statusDot = document.getElementById("status-dot");
 const statusText = document.getElementById("status-text");
-const qrDot = document.getElementById("qr-dot");
-const qrText = document.getElementById("qr-text");
-const categoryBar = document.getElementById("category-bar");
-const menuList = document.getElementById("menu-list");
+const refreshBtn = document.getElementById("refresh-btn");
+
+const floatingBar = document.getElementById("floating-bar");
+const floatingSummary = document.getElementById("floating-summary");
+const floatingOpenBtn = document.getElementById("floating-open-btn");
+
+const drawerBackdrop = document.getElementById("drawer-backdrop");
+const orderDrawer = document.getElementById("order-drawer");
+const closeDrawerBtn = document.getElementById("close-drawer-btn");
 const tableInput = document.getElementById("table-input");
+const tableQrBadge = document.getElementById("table-qr-badge");
 const customerNameInput = document.getElementById("customer-name");
+const orderNoteInput = document.getElementById("order-note");
 const cartList = document.getElementById("cart-list");
+const resetBtn = document.getElementById("reset-btn");
 const totalItemsEl = document.getElementById("total-items");
 const totalPriceEl = document.getElementById("total-price");
+const sendWaBtn = document.getElementById("send-wa-btn");
 const waDetails = document.getElementById("wa-details");
 const waPreviewEl = document.getElementById("wa-preview");
-const refreshBtn = document.getElementById("refresh-btn");
-const resetBtn = document.getElementById("reset-btn");
-const sendWaBtn = document.getElementById("send-wa-btn");
 
 function formatRupiah(amount) {
   return "Rp" + Number(amount).toLocaleString("id-ID");
@@ -130,6 +150,35 @@ function parseCSV(text) {
   });
 }
 
+function getOrderedCategories() {
+  const present = [];
+  menuItems.forEach((item) => {
+    if (!present.includes(item.kategori)) {
+      present.push(item.kategori);
+    }
+  });
+
+  const sorted = CATEGORY_ORDER.filter((cat) => present.includes(cat));
+  present.forEach((cat) => {
+    if (!sorted.includes(cat)) {
+      sorted.push(cat);
+    }
+  });
+  return sorted;
+}
+
+function updateTablePill() {
+  const val = tableInput.value.trim();
+  if (val) {
+    tableTrigger.textContent = "Meja " + val;
+    tableTrigger.classList.add("has-table");
+  } else {
+    tableTrigger.textContent = "Pilih Meja";
+    tableTrigger.classList.remove("has-table");
+  }
+  tableQrBadge.hidden = !qrDetected;
+}
+
 function detectTableFromURL() {
   const params = new URLSearchParams(window.location.search);
   const meja = (params.get("meja") || "").trim();
@@ -137,26 +186,48 @@ function detectTableFromURL() {
   if (meja) {
     qrDetected = true;
     tableInput.value = meja;
-    qrDot.className = "dot dot-ok";
-    qrText.textContent = "Meja " + meja + " (QR)";
   } else {
     qrDetected = false;
-    qrDot.className = "dot dot-warn";
-    qrText.textContent = "Meja manual";
   }
+  updateTablePill();
+}
+
+function openDrawer(focusTable = false) {
+  drawerBackdrop.hidden = false;
+  requestAnimationFrame(() => {
+    drawerBackdrop.classList.add("is-open");
+    orderDrawer.classList.add("is-open");
+    orderDrawer.setAttribute("aria-hidden", "false");
+  });
+  document.body.classList.add("drawer-open");
+  if (focusTable) {
+    setTimeout(() => tableInput.focus(), 220);
+  }
+}
+
+function closeDrawer() {
+  drawerBackdrop.classList.remove("is-open");
+  orderDrawer.classList.remove("is-open");
+  orderDrawer.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("drawer-open");
+  setTimeout(() => {
+    if (!orderDrawer.classList.contains("is-open")) {
+      drawerBackdrop.hidden = true;
+    }
+  }, 250);
 }
 
 async function loadMenu() {
   if (!CSV_URL || CSV_URL === "TEMPEL_URL_CSV_GOOGLE_SHEETS_DI_SINI") {
     menuItems = FALLBACK_MENU.slice();
-    setStatus("dot-warn", "Data demo lokal");
+    setStatus("dot-warn", "Mode pratinjau lokal · " + menuItems.length + " sajian");
     renderCategories();
     renderMenu();
     updateSummary();
     return;
   }
 
-  setStatus("dot-warn", "Menyinkronkan Sheets...");
+  setStatus("dot-warn", "Menyinkronkan daftar menu...");
 
   try {
     const response = await fetch(CSV_URL, { cache: "no-store" });
@@ -169,10 +240,10 @@ async function loadMenu() {
       throw new Error("Data kosong");
     }
     menuItems = parsed;
-    setStatus("dot-ok", "Google Sheets · " + parsed.length + " menu");
+    setStatus("dot-ok", "Sinkronisasi menu aktif · " + parsed.length + " sajian");
   } catch (err) {
     menuItems = FALLBACK_MENU.slice();
-    setStatus("dot-err", "Gagal muat CSV");
+    setStatus("dot-err", "Gagal memuat data terbaru");
   }
 
   renderCategories();
@@ -181,12 +252,7 @@ async function loadMenu() {
 }
 
 function renderCategories() {
-  const categories = ["Semua"];
-  menuItems.forEach((item) => {
-    if (!categories.includes(item.kategori)) {
-      categories.push(item.kategori);
-    }
-  });
+  const categories = ["Semua", ...getOrderedCategories()];
 
   if (!categories.includes(activeCategory)) {
     activeCategory = "Semua";
@@ -218,88 +284,129 @@ function changeQty(id, delta) {
   updateSummary();
 }
 
+function createQtyPill(id, qty) {
+  const pill = document.createElement("div");
+  pill.className = "qty-pill";
+
+  const btnMinus = document.createElement("button");
+  btnMinus.type = "button";
+  btnMinus.className = "qty-btn";
+  btnMinus.setAttribute("aria-label", "Kurangi");
+  btnMinus.textContent = "−";
+  btnMinus.addEventListener("click", () => changeQty(id, -1));
+
+  const num = document.createElement("span");
+  num.className = "qty-num";
+  num.textContent = String(qty);
+
+  const btnPlus = document.createElement("button");
+  btnPlus.type = "button";
+  btnPlus.className = "qty-btn";
+  btnPlus.setAttribute("aria-label", "Tambah");
+  btnPlus.textContent = "+";
+  btnPlus.addEventListener("click", () => changeQty(id, 1));
+
+  pill.appendChild(btnMinus);
+  pill.appendChild(num);
+  pill.appendChild(btnPlus);
+  return pill;
+}
+
+function createDishElement(item) {
+  const isAvailable = item.status === "tersedia";
+  const qty = cart[item.id] || 0;
+
+  const article = document.createElement("article");
+  article.className = "dish" + (isAvailable ? "" : " is-soldout");
+
+  const body = document.createElement("div");
+  body.className = "dish-body";
+
+  const title = document.createElement("h3");
+  title.className = "dish-title";
+  title.textContent = item.nama;
+  body.appendChild(title);
+
+  if (item.deskripsi) {
+    const desc = document.createElement("p");
+    desc.className = "dish-desc";
+    desc.textContent = item.deskripsi;
+    body.appendChild(desc);
+  }
+
+  if (!isAvailable) {
+    const sold = document.createElement("span");
+    sold.className = "dish-sold";
+    sold.textContent = "Habis hari ini";
+    body.appendChild(sold);
+  }
+
+  const side = document.createElement("div");
+  side.className = "dish-side";
+
+  const price = document.createElement("span");
+  price.className = "dish-price";
+  price.textContent = formatRupiah(item.harga);
+  side.appendChild(price);
+
+  if (isAvailable) {
+    if (qty === 0) {
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "add-btn";
+      addBtn.setAttribute("aria-label", "Tambah " + item.nama);
+      addBtn.textContent = "+";
+      addBtn.addEventListener("click", () => changeQty(item.id, 1));
+      side.appendChild(addBtn);
+    } else {
+      side.appendChild(createQtyPill(item.id, qty));
+    }
+  }
+
+  article.appendChild(body);
+  article.appendChild(side);
+  return article;
+}
+
 function renderMenu() {
-  menuList.textContent = "";
-  const filtered = activeCategory === "Semua"
-    ? menuItems
-    : menuItems.filter((item) => item.kategori === activeCategory);
+  menuContainer.textContent = "";
 
-  filtered.forEach((item) => {
-    const isAvailable = item.status === "tersedia";
-    const qty = cart[item.id] || 0;
+  const categoriesToRender = activeCategory === "Semua"
+    ? getOrderedCategories()
+    : [activeCategory];
 
-    const article = document.createElement("article");
-    article.className = "menu-item" + (isAvailable ? "" : " is-soldout");
-
-    const info = document.createElement("div");
-    info.className = "menu-info";
-
-    const heading = document.createElement("div");
-    heading.className = "menu-heading";
-
-    const title = document.createElement("h3");
-    title.className = "menu-name";
-    title.textContent = item.nama;
-    heading.appendChild(title);
-
-    const cat = document.createElement("span");
-    cat.className = "menu-cat";
-    cat.textContent = item.kategori;
-    heading.appendChild(cat);
-
-    if (!isAvailable) {
-      const sold = document.createElement("span");
-      sold.className = "soldout-tag";
-      sold.textContent = "Habis";
-      heading.appendChild(sold);
+  categoriesToRender.forEach((cat) => {
+    const items = menuItems.filter((item) => item.kategori === cat);
+    if (items.length === 0) {
+      return;
     }
 
-    info.appendChild(heading);
+    const section = document.createElement("section");
+    section.className = "menu-group";
 
-    if (item.deskripsi) {
-      const desc = document.createElement("p");
-      desc.className = "menu-desc";
-      desc.textContent = item.deskripsi;
-      info.appendChild(desc);
-    }
+    const head = document.createElement("div");
+    head.className = "group-head";
 
-    const right = document.createElement("div");
-    right.className = "menu-right";
+    const title = document.createElement("h2");
+    title.className = "group-title";
+    title.textContent = cat;
 
-    const price = document.createElement("span");
-    price.className = "menu-price";
-    price.textContent = formatRupiah(item.harga);
-    right.appendChild(price);
+    const count = document.createElement("span");
+    count.className = "group-count";
+    count.textContent = String(items.length).padStart(2, "0");
 
-    const stepper = document.createElement("div");
-    stepper.className = "stepper";
+    head.appendChild(title);
+    head.appendChild(count);
+    section.appendChild(head);
 
-    const btnMinus = document.createElement("button");
-    btnMinus.type = "button";
-    btnMinus.className = "step-btn";
-    btnMinus.textContent = "-";
-    btnMinus.disabled = !isAvailable || qty === 0;
-    btnMinus.addEventListener("click", () => changeQty(item.id, -1));
+    const list = document.createElement("div");
+    list.className = "dish-list";
+    items.forEach((item) => {
+      list.appendChild(createDishElement(item));
+    });
 
-    const val = document.createElement("span");
-    val.className = "step-val";
-    val.textContent = String(qty);
-
-    const btnPlus = document.createElement("button");
-    btnPlus.type = "button";
-    btnPlus.className = "step-btn";
-    btnPlus.textContent = "+";
-    btnPlus.disabled = !isAvailable;
-    btnPlus.addEventListener("click", () => changeQty(item.id, 1));
-
-    stepper.appendChild(btnMinus);
-    stepper.appendChild(val);
-    stepper.appendChild(btnPlus);
-    right.appendChild(stepper);
-
-    article.appendChild(info);
-    article.appendChild(right);
-    menuList.appendChild(article);
+    section.appendChild(list);
+    menuContainer.appendChild(section);
   });
 }
 
@@ -315,7 +422,7 @@ function buildOrderSummary() {
       const subtotal = qty * item.harga;
       totalItems += qty;
       totalPrice += subtotal;
-      selected.push({ nama: item.nama, qty, subtotal });
+      selected.push({ id: item.id, nama: item.nama, qty, subtotal });
       lines.push("- " + item.nama + " x" + qty + " = " + formatRupiah(subtotal));
     }
   });
@@ -326,19 +433,25 @@ function buildOrderSummary() {
 
   const mejaVal = tableInput.value.trim();
   const namaVal = customerNameInput.value.trim();
+  const noteVal = orderNoteInput.value.trim();
   const headerLines = ["PESANAN KALA SEDUH"];
 
   if (mejaVal) {
     headerLines.push("Meja: " + mejaVal + (qrDetected ? " (QR)" : ""));
   } else {
-    headerLines.push("Meja: Ambil sendiri");
+    headerLines.push("Meja: Bawa pulang / Ambil sendiri");
   }
 
   if (namaVal) {
     headerLines.push("Nama: " + namaVal);
   }
 
-  const message = headerLines.join("\n") + "\n---\n" + lines.join("\n") + "\n---\nTotal: " + formatRupiah(totalPrice);
+  let message = headerLines.join("\n") + "\n---\n" + lines.join("\n");
+  if (noteVal) {
+    message += "\nCatatan: " + noteVal;
+  }
+  message += "\n---\nTotal: " + formatRupiah(totalPrice);
+
   return { selected, totalItems, totalPrice, message };
 }
 
@@ -351,31 +464,42 @@ function updateSummary() {
     empty.className = "empty-note";
     empty.textContent = "Belum ada sajian dipilih.";
     cartList.appendChild(empty);
+    resetBtn.hidden = true;
     waDetails.hidden = true;
     waDetails.open = false;
+    topbarCount.hidden = true;
+    floatingBar.classList.remove("is-visible");
+    floatingBar.setAttribute("aria-hidden", "true");
   } else {
     summary.selected.forEach((entry) => {
       const row = document.createElement("div");
       row.className = "cart-row";
 
-      const left = document.createElement("span");
-      left.className = "cart-row-name";
-      left.textContent = entry.nama;
+      const info = document.createElement("div");
+      info.className = "cart-row-info";
 
-      const qtySpan = document.createElement("span");
-      qtySpan.className = "cart-row-qty";
-      qtySpan.textContent = "×" + entry.qty;
-      left.appendChild(qtySpan);
+      const name = document.createElement("div");
+      name.className = "cart-row-name";
+      name.textContent = entry.nama;
 
-      const sub = document.createElement("span");
+      const sub = document.createElement("div");
       sub.className = "cart-row-sub";
       sub.textContent = formatRupiah(entry.subtotal);
 
-      row.appendChild(left);
-      row.appendChild(sub);
+      info.appendChild(name);
+      info.appendChild(sub);
+      row.appendChild(info);
+      row.appendChild(createQtyPill(entry.id, entry.qty));
       cartList.appendChild(row);
     });
+
+    resetBtn.hidden = false;
     waDetails.hidden = false;
+    topbarCount.hidden = false;
+    topbarCount.textContent = String(summary.totalItems);
+    floatingSummary.textContent = summary.totalItems + " item · " + formatRupiah(summary.totalPrice);
+    floatingBar.classList.add("is-visible");
+    floatingBar.setAttribute("aria-hidden", "false");
   }
 
   totalItemsEl.textContent = summary.totalItems + " item";
@@ -384,11 +508,25 @@ function updateSummary() {
   sendWaBtn.disabled = summary.totalItems === 0;
 }
 
+tableTrigger.addEventListener("click", () => openDrawer(true));
+openDrawerBtn.addEventListener("click", () => openDrawer(false));
+floatingOpenBtn.addEventListener("click", () => openDrawer(false));
+closeDrawerBtn.addEventListener("click", closeDrawer);
+drawerBackdrop.addEventListener("click", closeDrawer);
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && orderDrawer.classList.contains("is-open")) {
+    closeDrawer();
+  }
+});
+
 tableInput.addEventListener("input", () => {
   qrDetected = false;
+  updateTablePill();
   updateSummary();
 });
 customerNameInput.addEventListener("input", updateSummary);
+orderNoteInput.addEventListener("input", updateSummary);
 refreshBtn.addEventListener("click", loadMenu);
 
 resetBtn.addEventListener("click", () => {
