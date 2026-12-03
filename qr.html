@@ -212,6 +212,8 @@
     }
 
     .qr-box {
+      width: 178px;
+      height: 178px;
       padding: 10px;
       background-color: #ffffff;
       border: 1px solid var(--hairline);
@@ -225,6 +227,8 @@
     .qr-box img,
     .qr-box canvas {
       display: block;
+      width: 156px;
+      height: 156px;
     }
 
     .card-table {
@@ -347,7 +351,7 @@
     <section id="qr-grid" class="qr-grid" aria-live="polite"></section>
   </main>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script>
     const DEFAULT_URL = "https://illanamonroe2-dev.github.io/demo-kala-seduh/";
     const form = document.getElementById("qr-form");
@@ -360,7 +364,10 @@
 
     function detectBaseUrl() {
       if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-        const cleanPath = window.location.pathname.replace(/qr\.html$/i, "");
+        let cleanPath = window.location.pathname.replace(/qr(\.html)?$/i, "");
+        if (!cleanPath.endsWith("/")) {
+          cleanPath += "/";
+        }
         return window.location.origin + cleanPath;
       }
       return DEFAULT_URL;
@@ -376,37 +383,58 @@
       }
     }
 
-    function downloadQr(qrBox, tableCode) {
-      const canvas = qrBox.querySelector("canvas");
-      const img = qrBox.querySelector("img");
-      let dataUrl = "";
-
-      if (canvas) {
-        dataUrl = canvas.toDataURL("image/png");
-      } else if (img && img.src) {
-        dataUrl = img.src;
-      }
-
-      if (!dataUrl) {
-        return;
-      }
-
+    function triggerDownload(href, filename) {
       const link = document.createElement("a");
-      link.href = dataUrl;
-      link.download = "kala-seduh-meja-" + tableCode + ".png";
+      link.href = href;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
     }
 
+    async function downloadQr(qrBox, tableCode) {
+      const filename = "kala-seduh-meja-" + tableCode + ".png";
+      const canvas = qrBox.querySelector("canvas");
+      const img = qrBox.querySelector("img");
+
+      if (canvas) {
+        try {
+          triggerDownload(canvas.toDataURL("image/png"), filename);
+          return;
+        } catch (err) {
+        }
+      }
+
+      if (img && img.src) {
+        if (img.src.startsWith("data:")) {
+          triggerDownload(img.src, filename);
+          return;
+        }
+        try {
+          const response = await fetch(img.src);
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          triggerDownload(objectUrl, filename);
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        } catch (err) {
+          window.open(img.src, "_blank", "noopener,noreferrer");
+        }
+      }
+    }
+
+    function buildQrFallbackImage(qrBox, targetUrl, tableCode) {
+      const img = document.createElement("img");
+      img.alt = "QR Meja " + tableCode;
+      img.width = 156;
+      img.height = 156;
+      img.crossOrigin = "anonymous";
+      img.src = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=1&color=1a1918&bgcolor=ffffff&data=" + encodeURIComponent(targetUrl);
+      qrBox.appendChild(img);
+    }
+
     function renderCards() {
       gridEl.textContent = "";
       showNotice("");
-
-      if (typeof QRCode === "undefined") {
-        showNotice("Gagal memuat pustaka QR. Periksa koneksi internet lalu muat ulang halaman.");
-        return;
-      }
 
       const rawBase = baseUrlInput.value.trim().split("?")[0].split("#")[0];
       const start = parseInt(startInput.value, 10);
@@ -426,6 +454,8 @@
         showNotice("Maksimal 40 kartu QR sekali buat agar browser tetap ringan.");
         return;
       }
+
+      const useLibrary = typeof QRCode !== "undefined";
 
       for (let i = start; i <= end; i++) {
         const tableCode = String(i).padStart(2, "0");
@@ -467,25 +497,42 @@
         card.appendChild(dlBtn);
         gridEl.appendChild(card);
 
-        new QRCode(qrBox, {
-          text: targetUrl,
-          width: 156,
-          height: 156,
-          colorDark: "#1a1918",
-          colorLight: "#ffffff",
-          correctLevel: QRCode.CorrectLevel.M
-        });
+        if (useLibrary) {
+          new QRCode(qrBox, {
+            text: targetUrl,
+            width: 156,
+            height: 156,
+            colorDark: "#1a1918",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } else {
+          buildQrFallbackImage(qrBox, targetUrl, tableCode);
+        }
       }
     }
 
-    baseUrlInput.value = detectBaseUrl();
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      renderCards();
-    });
-    printBtn.addEventListener("click", () => window.print());
+    function initApp() {
+      baseUrlInput.value = detectBaseUrl();
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        renderCards();
+      });
+      printBtn.addEventListener("click", () => window.print());
 
-    renderCards();
+      if (typeof QRCode !== "undefined") {
+        renderCards();
+        return;
+      }
+
+      const fallbackScript = document.createElement("script");
+      fallbackScript.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+      fallbackScript.onload = renderCards;
+      fallbackScript.onerror = renderCards;
+      document.head.appendChild(fallbackScript);
+    }
+
+    initApp();
   </script>
 </body>
 </html>
